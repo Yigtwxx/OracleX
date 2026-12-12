@@ -42,7 +42,7 @@
     "@types/react-dom": "^18.2.18",
     "@vitejs/plugin-react": "^6.1.1",
     "autoprefixer": "^10.4.16",
-    "eslint": "^8.57.0",
+    "eslint": "^10.17.0",
     "eslint-config-next": "15.5.21",
     "eslint-config-prettier": "^9.1.0",
     "jsdom": "^30.0.1",
