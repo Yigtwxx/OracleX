@@ -317,7 +317,9 @@ async def run_sweep(
         tasks.append(asyncio.create_task(run_search(query, "news")))
     tasks.append(asyncio.create_task(run_search(f"{subject} {year}".strip(), "search")))
     for when in (move_dates or [])[:MAX_MOVE_QUERIES]:
-        tasks.append(asyncio.create_task(run_search(f"{subject} {when:%B %-d %Y}", "news")))
+        tasks.append(
+            asyncio.create_task(run_search(f"{subject} {when:%B} {when.day} {when:%Y}", "news"))
+        )
     for name, url in strategy.feeds:
         tasks.append(asyncio.create_task(run_feed(name, url)))
     if strategy.rag_enabled:

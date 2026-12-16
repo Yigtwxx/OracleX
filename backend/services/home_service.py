@@ -279,7 +279,7 @@ async def _load_macro_month() -> List[Dict]:
                 "time": (
                     "All Day"
                     if (scheduled.hour, scheduled.minute) == (0, 0)
-                    else scheduled.strftime("%-I:%M%p").lower()
+                    else scheduled.strftime("%I:%M%p").lstrip("0").lower()
                 ),
                 "impact": "High" if importance >= 1 else "Medium",
                 "forecast": _format_release_value(

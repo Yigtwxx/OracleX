@@ -161,7 +161,7 @@ async def _search_window(
     # time. Measured against a live market: "NATO Russia" returned nothing from
     # the target day, "NATO Russia August 20 2026" returned four of five.
     queries: list[tuple[str, str | None]] = [
-        (f"{subject} {when:%B %-d %Y}", _recency_window(when)),
+        (f"{subject} {when:%B} {when.day} {when:%Y}", _recency_window(when)),
         (f"{subject} news {when:%B %Y}", _recency_window(when)),
     ]
     # The opening window gets one undated query as well. A market opened three
