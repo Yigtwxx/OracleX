@@ -119,6 +119,7 @@ def test_a_stored_password_is_not_written_in_the_clear(store, env_relay, encrypt
     assert "app-password" not in raw, "the file is copied into backups; it must not hold plaintext"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no POSIX permission bits to assert on")
 def test_the_settings_file_is_not_world_readable(store, env_relay, encryptable):
     mail_settings_service.save({"host": "panel.example.com"}, "app-password")
 

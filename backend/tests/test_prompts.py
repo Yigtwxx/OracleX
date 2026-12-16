@@ -27,7 +27,8 @@ SKIPPED_DIRS = {"venv", ".venv", "tests", "data", "__pycache__", ".pytest_cache"
 def _template_names() -> List[str]:
     """Every template on disk, by the dotted-free name `load_prompt` expects."""
     return sorted(
-        str(path.relative_to(PROMPTS_DIR).with_suffix("")) for path in PROMPTS_DIR.rglob("*.md")
+        path.relative_to(PROMPTS_DIR).with_suffix("").as_posix()
+        for path in PROMPTS_DIR.rglob("*.md")
     )
 
 

@@ -20,6 +20,31 @@ from services.elections.service import elections_cache
 from services.home_service import UpstreamUnavailable
 
 
+# Mid-year on purpose. The stub answers for one year's page, so with the real
+# clock every "in 30 days" row slides into the next year each December and the
+# board drops it as already held.
+TODAY = date(2026, 6, 1)
+
+
+class _FixedDate(date):
+    @classmethod
+    def today(cls) -> date:
+        return TODAY
+
+
+class _FixedDatetime(datetime):
+    @classmethod
+    def now(cls, tz=None) -> datetime:
+        return datetime(TODAY.year, TODAY.month, TODAY.day, 12, tzinfo=tz)
+
+
+@pytest.fixture(autouse=True)
+def _fixed_clock(monkeypatch):
+    """Pin the service to TODAY so the suite passes on any day of the year."""
+    monkeypatch.setattr(service, "date", _FixedDate)
+    monkeypatch.setattr(service, "datetime", _FixedDatetime)
+
+
 @pytest.fixture(autouse=True)
 def _clean_cache():
     """Each test starts with no calendar, no odds, no stale copy and no backoff."""
@@ -29,7 +54,7 @@ def _clean_cache():
 
 
 def _soon(days: int) -> str:
-    return (date.today() + timedelta(days=days)).isoformat()
+    return (TODAY + timedelta(days=days)).isoformat()
 
 
 def _bullet(country: str, day: date, office: str = "Parliament") -> str:
@@ -40,7 +65,7 @@ def _page(*countries_and_offsets) -> str:
     """A wikitext page holding one bullet per (country, days-from-today)."""
     by_month: dict[str, list[str]] = {}
     for country, offset in countries_and_offsets:
-        day = date.today() + timedelta(days=offset)
+        day = TODAY + timedelta(days=offset)
         by_month.setdefault(day.strftime("%B"), []).append(_bullet(country, day))
     return "\n".join(f"== {month} ==\n" + "\n".join(bullets) for month, bullets in by_month.items())
 
@@ -96,7 +121,7 @@ def _raw_event(title: str, *, end: str, tags=("elections", "sweden")) -> dict:
 
 
 async def test_the_board_is_chronological(monkeypatch):
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Sweden", 40), ("Brazil", 10))})
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Sweden", 40), ("Brazil", 10))})
     _stub_odds(monkeypatch, ValueError("no markets"))
 
     board = await service.fetch_elections()
@@ -109,7 +134,7 @@ async def test_elections_already_held_are_dropped(monkeypatch):
     Filtered per request rather than at cache time: the calendar is cached for a
     day, and an election held this morning must leave the board this morning.
     """
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Sweden", 40), ("Benin", -30))})
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Sweden", 40), ("Benin", -30))})
     _stub_odds(monkeypatch, ValueError("no markets"))
 
     board = await service.fetch_elections()
@@ -118,7 +143,7 @@ async def test_elections_already_held_are_dropped(monkeypatch):
 
 
 async def test_a_tracked_country_carries_its_tickers(monkeypatch):
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Brazil", 30))})
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Brazil", 30))})
     _stub_odds(monkeypatch, ValueError("no markets"))
 
     board = await service.fetch_elections()
@@ -129,7 +154,7 @@ async def test_a_tracked_country_carries_its_tickers(monkeypatch):
 
 async def test_an_untracked_country_still_appears_with_no_tickers(monkeypatch):
     """An empty Watch cell is correct; a guessed ticker is not."""
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Wakanda", 30))})
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Wakanda", 30))})
     _stub_odds(monkeypatch, ValueError("no markets"))
 
     board = await service.fetch_elections()
@@ -141,7 +166,7 @@ async def test_an_untracked_country_still_appears_with_no_tickers(monkeypatch):
 async def test_the_board_reports_the_coverage_cap_it_asked_for(monkeypatch):
     """The listing is ordered by volume, so most rows having no market means we
     asked for the loudest few — not that Polymarket covers nothing."""
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Sweden", 30))})
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Sweden", 30))})
     _stub_odds(monkeypatch, ValueError("no markets"))
 
     board = await service.fetch_elections()
@@ -155,7 +180,7 @@ async def test_the_board_reports_the_coverage_cap_it_asked_for(monkeypatch):
 
 
 async def test_polymarket_failing_serves_the_calendar_and_names_the_outage(monkeypatch):
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Sweden", 30))})
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Sweden", 30))})
     _stub_odds(monkeypatch, RuntimeError("gamma down"))
 
     board = await service.fetch_elections()
@@ -166,7 +191,7 @@ async def test_polymarket_failing_serves_the_calendar_and_names_the_outage(monke
 
 async def test_an_empty_market_list_is_a_source_failure_not_an_empty_world(monkeypatch):
     """Gamma's tag taxonomy churns; a renamed slug answers 200 with nothing."""
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Sweden", 30))})
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Sweden", 30))})
     _stub_odds(monkeypatch, [])
 
     board = await service.fetch_elections()
@@ -175,8 +200,8 @@ async def test_an_empty_market_list_is_a_source_failure_not_an_empty_world(monke
 
 
 async def test_a_matched_market_reaches_the_row(monkeypatch):
-    day = date.today() + timedelta(days=20)
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Sweden", 20))})
+    day = TODAY + timedelta(days=20)
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Sweden", 20))})
     _stub_odds(
         monkeypatch,
         [_raw_event("Next Prime Minister of Sweden", end=day.isoformat())],
@@ -195,7 +220,7 @@ async def test_a_failed_odds_fetch_backs_off_instead_of_retrying(monkeypatch):
         calls.append(1)
         raise RuntimeError("gamma down")
 
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Sweden", 30))})
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Sweden", 30))})
     monkeypatch.setattr(odds_module, "fetch_election_events", fetch_election_events)
 
     await service.fetch_elections()
@@ -211,7 +236,7 @@ async def test_a_failed_odds_fetch_backs_off_instead_of_retrying(monkeypatch):
 
 async def test_a_later_year_page_failing_thins_the_board_rather_than_breaking_it(monkeypatch):
     """A page for a year nobody has written up yet is normal, not an outage."""
-    this_year = date.today().year
+    this_year = TODAY.year
     _stub_calendar(monkeypatch, {this_year: _page(("Sweden", 30))})
     _stub_odds(monkeypatch, ValueError("no markets"))
 
@@ -231,7 +256,7 @@ async def test_the_current_year_failing_with_no_recent_copy_raises(monkeypatch):
 
 
 async def test_the_current_year_failing_replays_the_last_calendar_first(monkeypatch):
-    this_year = date.today().year
+    this_year = TODAY.year
     _stub_calendar(monkeypatch, {this_year: _page(("Sweden", 30))})
     _stub_odds(monkeypatch, ValueError("no markets"))
     await service.fetch_elections()
@@ -251,7 +276,7 @@ async def test_a_stale_calendar_past_its_window_is_not_served(monkeypatch):
     copy is very nearly today's — but dates do move, and replaying a superseded
     one is worse than the panel being down.
     """
-    this_year = date.today().year
+    this_year = TODAY.year
     _stub_calendar(monkeypatch, {this_year: _page(("Sweden", 30))})
     _stub_odds(monkeypatch, ValueError("no markets"))
     await service.fetch_elections()
@@ -292,7 +317,7 @@ async def test_an_empty_board_is_never_parked_in_the_cache(monkeypatch):
 
 
 async def test_a_fresh_board_is_not_marked_stale(monkeypatch):
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Sweden", 30))})
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Sweden", 30))})
     _stub_odds(monkeypatch, ValueError("no markets"))
 
     board = await service.fetch_elections()
@@ -308,8 +333,8 @@ async def test_an_unnamed_placeholder_leg_is_not_listed_as_a_candidate(monkeypat
     they sit at exactly 0.50 because nobody can price a letter. Listed beside a
     real name they read as joint favourites in a race that does not exist.
     """
-    day = date.today() + timedelta(days=20)
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Sweden", 20))})
+    day = TODAY + timedelta(days=20)
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Sweden", 20))})
     event = _raw_event("Next Prime Minister of Sweden", end=day.isoformat())
     event["markets"].extend(
         [
@@ -339,8 +364,8 @@ async def test_prices_are_served_as_they_are_quoted(monkeypatch):
     exclusive, independent, or margin buckets, so a set of them can legitimately
     sum to well over 100% — and rescaling would be inventing the difference.
     """
-    day = date.today() + timedelta(days=20)
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Sweden", 20))})
+    day = TODAY + timedelta(days=20)
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Sweden", 20))})
     event = _raw_event("Next Prime Minister of Sweden", end=day.isoformat())
     event["markets"].append(
         {
@@ -360,8 +385,8 @@ async def test_prices_are_served_as_they_are_quoted(monkeypatch):
 async def test_the_yes_leg_is_read_by_label_not_by_position(monkeypatch):
     """Gamma is consistent about ordering today. A silently reversed pair would
     render the least likely candidate as the favourite with nothing to show it."""
-    day = date.today() + timedelta(days=20)
-    _stub_calendar(monkeypatch, {date.today().year: _page(("Sweden", 20))})
+    day = TODAY + timedelta(days=20)
+    _stub_calendar(monkeypatch, {TODAY.year: _page(("Sweden", 20))})
     event = _raw_event("Next Prime Minister of Sweden", end=day.isoformat())
     event["markets"] = [
         {
